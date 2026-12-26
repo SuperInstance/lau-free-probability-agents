@@ -7,8 +7,8 @@
 //! The R-transform is related to the Cauchy transform G(z) via:
 //!   G(R(z) + 1/z) = z   (i.e., R and G are functional inverses after shifting)
 
-use serde::{Deserialize, Serialize};
 use crate::cumulants::FreeCumulants;
+use serde::{Deserialize, Serialize};
 
 /// R-transform of a non-commutative random variable.
 ///
@@ -109,16 +109,23 @@ impl RTransform {
     /// G(z) satisfies: R(G(z)) + 1/G(z) = z
     /// Solve iteratively: G_{n+1}(z) = 1/(z - R(G_n(z)))
     pub fn to_cauchy(&self, z: f64, iterations: usize) -> f64 {
-        let mut g = 1.0 / z; // initial guess
-        for _ in 0..iterations {
-            let r = self.evaluate(g);
-            let denom = z - r;
-            if denom.abs() < 1e-15 {
-                break;
+        // Fixed point of g = 1 / (z - R(g)); NaN if it does not settle.
+        let mut g = 1.0 / z;
+        for _ in 0..iterations.min(100_000) {
+            let next = 1.0 / (z - self.evaluate(g));
+            if !next.is_finite() {
+                return f64::NAN;
             }
-            g = 1.0 / denom;
+            g = next;
+            if (g * (z - self.evaluate(g)) - 1.0).abs() < 1e-12 {
+                return g;
+            }
         }
-        g
+        if (g * (z - self.evaluate(g)) - 1.0).abs() < 1e-9 {
+            g
+        } else {
+            f64::NAN
+        }
     }
 
     /// Number of free cumulants stored.

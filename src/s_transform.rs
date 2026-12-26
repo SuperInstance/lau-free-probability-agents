@@ -4,8 +4,31 @@
 //! If X and Y are freely independent, then:
 //!   S_{XY}(z) = S_X(z) * S_Y(z)
 
+use crate::cumulants::{FreeCumulants, MAX_ORDER};
 use serde::{Deserialize, Serialize};
-use crate::cumulants::FreeCumulants;
+
+/// Compositional inverse of `f(w) = f_1 w + f_2 w^2 + ...`, as `[g_1, g_2, ...]`,
+/// with as many terms as given. Empty if `f_1 = 0`.
+fn revert(f: &[f64]) -> Vec<f64> {
+    let n = f.len();
+    if n == 0 || f[0] == 0.0 {
+        return Vec::new();
+    }
+    let mut g = vec![0.0; n + 1];
+    // p[k][m] = [z^m] g(z)^k
+    let mut p = vec![vec![0.0; n + 1]; n + 1];
+    g[1] = 1.0 / f[0];
+    p[1][1] = g[1];
+    for m in 2..=n {
+        for k in 2..=m {
+            p[k][m] = (1..m).map(|i| g[i] * p[k - 1][m - i]).sum();
+        }
+        let rest: f64 = (2..=m).map(|k| f[k - 1] * p[k][m]).sum();
+        g[m] = -rest / f[0];
+        p[1][m] = g[m];
+    }
+    g.split_off(1)
+}
 
 /// S-transform of a non-commutative random variable.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +47,7 @@ pub struct STransform {
 impl STransform {
     /// Create from moments.
     pub fn from_moments(moments: &[f64]) -> Self {
-        if moments.is_empty() || moments[0].abs() < 1e-15 {
+        if moments.is_empty() || moments[0] == 0.0 || !moments[0].is_finite() {
             return Self::empty();
         }
 
@@ -34,28 +57,14 @@ impl STransform {
 
     /// Create from free cumulants.
     pub fn from_free_cumulants(cumulants: &FreeCumulants) -> Self {
-        if cumulants.cumulants.is_empty() || cumulants.cumulants[0].abs() < 1e-15 {
+        let k = &cumulants.cumulants;
+        if k.is_empty() || k[0] == 0.0 || !k[0].is_finite() {
             return Self::empty();
         }
-
-        let kappa1 = cumulants.cumulants[0];
-        let n = cumulants.cumulants.len();
-
-        let mut coeffs = vec![1.0 / kappa1];
-
-        if n >= 2 {
-            let kappa2 = cumulants.cumulants[1];
-            coeffs.push(-kappa2 / (kappa1 * kappa1 * kappa1));
-        }
-
-        if n >= 3 {
-            let kappa2 = cumulants.cumulants[1];
-            let kappa3 = cumulants.cumulants[2];
-            coeffs.push((2.0 * kappa2 * kappa2 / kappa1 - kappa3) / kappa1.powi(4));
-        }
-
+        // z S(z) is the compositional inverse of C(w) = sum kappa_n w^n.
+        let inverse = revert(&k[..k.len().min(MAX_ORDER)]);
         Self {
-            coefficients: coeffs,
+            coefficients: inverse,
             is_mp: false,
             mp_c: 0.0,
             mp_sigma_sq: 0.0,
@@ -86,20 +95,19 @@ impl STransform {
     pub fn evaluate(&self, z: f64) -> f64 {
         if self.is_mp {
             1.0 / (self.mp_sigma_sq * (1.0 + self.mp_c * z))
+        } else if self.coefficients.is_empty() {
+            f64::NAN
         } else {
-            let mut result = 0.0;
-            let mut z_power = 1.0;
-            for &coeff in &self.coefficients {
-                result += coeff * z_power;
-                z_power *= z;
-            }
-            result
+            self.coefficients
+                .iter()
+                .rev()
+                .fold(0.0, |acc, c| acc * z + c)
         }
     }
 
     /// S(0) = 1/mean = 1/κ_1.
     pub fn s_at_zero(&self) -> f64 {
-        self.coefficients.first().copied().unwrap_or(0.0)
+        self.coefficients.first().copied().unwrap_or(f64::NAN)
     }
 
     /// Free multiplicative convolution: S_{XY}(z) = S_X(z) * S_Y(z).
@@ -107,31 +115,24 @@ impl STransform {
         if self.coefficients.is_empty() || other.coefficients.is_empty() {
             return Self::empty();
         }
-
-        // If both are MP, the product is also rational
-        if self.is_mp && other.is_mp {
-            // S_X * S_Y = 1/(σ1²(1+c1*z)) * 1/(σ2²(1+c2*z))
-            // = 1/(σ1²σ2²(1+c1*z)(1+c2*z))
-            // Not a simple MP form, so use polynomial
-        }
-
-        let n = self.coefficients.len() + other.coefficients.len() - 1;
-        let mut result = vec![0.0; n];
-
-        for (i, &a) in self.coefficients.iter().enumerate() {
-            for (j, &b) in other.coefficients.iter().enumerate() {
-                if i + j < n {
-                    result[i + j] += a * b;
-                }
+        // A product of truncated series is only right up to the shorter order.
+        // The Marchenko-Pastur factor is known to every order.
+        let known = |s: &Self| if s.is_mp { 16 } else { s.coefficients.len() };
+        let n = known(self).min(known(other)).min(MAX_ORDER);
+        let series = |s: &Self| -> Vec<f64> {
+            if s.is_mp {
+                (0..n)
+                    .map(|i| (-s.mp_c).powi(i as i32) / s.mp_sigma_sq)
+                    .collect()
+            } else {
+                s.coefficients[..n].to_vec()
             }
-        }
-
-        while result.len() > 1 && result.last().copied().unwrap_or(0.0).abs() < 1e-15 {
-            result.pop();
-        }
-
+        };
+        let (a, b) = (series(self), series(other));
         Self {
-            coefficients: result,
+            coefficients: (0..n)
+                .map(|m| (0..=m).map(|i| a[i] * b[m - i]).sum())
+                .collect(),
             is_mp: false,
             mp_c: 0.0,
             mp_sigma_sq: 0.0,
@@ -139,6 +140,25 @@ impl STransform {
     }
 
     /// Number of coefficients.
+    /// Free cumulants of the law with this S-transform (empty if S is empty).
+    pub fn to_cumulants(&self) -> FreeCumulants {
+        let n = if self.is_mp {
+            16
+        } else {
+            self.coefficients.len()
+        };
+        let zs: Vec<f64> = if self.is_mp {
+            (0..n)
+                .map(|i| (-self.mp_c).powi(i as i32) / self.mp_sigma_sq)
+                .collect()
+        } else {
+            self.coefficients[..n.min(MAX_ORDER)].to_vec()
+        };
+        FreeCumulants {
+            cumulants: revert(&zs),
+        }
+    }
+
     pub fn order(&self) -> usize {
         self.coefficients.len()
     }

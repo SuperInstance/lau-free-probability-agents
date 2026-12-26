@@ -16,23 +16,34 @@
 //! - **Free entropy**: Voiculescu's entropy for non-commutative random variables
 //! - **Asymptotic freeness**: Two independent fleet subsystems become free as fleet size → ∞
 
+// `!(x > 0.0)` is deliberate: it also rejects NaN. Index loops mirror the formulas.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![cfg_attr(
+    test,
+    allow(clippy::manual_range_contains, clippy::unused_enumerate_index)
+)]
+
+pub mod asymptotic_freeness;
 pub mod cumulants;
-pub mod semicircle;
+pub mod fleet;
+pub mod free_convolution;
+pub mod free_entropy;
 pub mod marchenko_pastur;
 pub mod r_transform;
 pub mod s_transform;
-pub mod free_convolution;
-pub mod free_entropy;
-pub mod asymptotic_freeness;
-pub mod fleet;
+pub mod semicircle;
 
+pub use asymptotic_freeness::AsymptoticFreeness;
 /// Re-export core types
-pub use cumulants::{FreeCumulants, Catalan, NonCrossingPartitions};
-pub use semicircle::SemicircleLaw;
+pub use cumulants::{Catalan, FreeCumulants, NonCrossingPartitions};
+pub use fleet::FleetBelief;
+pub use free_convolution::FreeConvolution;
+pub use free_entropy::FreeEntropy;
 pub use marchenko_pastur::MarchenkoPasturLaw;
 pub use r_transform::RTransform;
 pub use s_transform::STransform;
-pub use free_convolution::FreeConvolution;
-pub use free_entropy::FreeEntropy;
-pub use asymptotic_freeness::AsymptoticFreeness;
-pub use fleet::FleetBelief;
+pub use semicircle::SemicircleLaw;
+
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;

@@ -3,14 +3,13 @@
 //! Applies free probability to predict eigenvalue distributions of
 //! merged fleet belief matrices without computing the actual merge.
 
-use nalgebra::DMatrix;
-use serde::{Deserialize, Serialize};
-use crate::r_transform::RTransform;
-use crate::s_transform::STransform;
-use crate::free_convolution::FreeConvolution;
-use crate::free_entropy::FreeEntropy;
 use crate::asymptotic_freeness::AsymptoticFreeness;
 use crate::cumulants::FreeCumulants;
+use crate::free_convolution::FreeConvolution;
+use crate::free_entropy::FreeEntropy;
+use crate::r_transform::RTransform;
+use nalgebra::DMatrix;
+use serde::{Deserialize, Serialize};
 
 /// A fleet subsystem's belief matrix and its spectral information.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,10 +73,11 @@ impl FleetBelief {
     /// No need to compute the actual matrix merge!
     pub fn predict_sum(&self, other: &FleetBelief) -> FleetMergeResult {
         let moments = FreeConvolution::predict_sum_spectrum(&self.moments, &other.moments);
-        let cumulants = FreeConvolution::merge_additive(
+        let mut cumulants = FreeConvolution::merge_additive(
             &self.free_cumulants.cumulants,
             &other.free_cumulants.cumulants,
         );
+        cumulants.truncate(moments.len());
         let r_transform = RTransform::from_cumulants(cumulants.clone());
 
         let entropy = {
@@ -102,41 +102,41 @@ impl FleetBelief {
 
     /// Predict the eigenvalue distribution of the product of two fleet beliefs.
     pub fn predict_product(&self, other: &FleetBelief) -> FleetMergeResult {
-        let _s_transform = FreeConvolution::predict_product_spectrum(
-            &self.moments,
-            &other.moments,
-        );
-        let cumulants = FreeConvolution::merge_additive(
-            &self.free_cumulants.cumulants,
-            &other.free_cumulants.cumulants,
-        );
-
+        // Free multiplicative convolution needs both means non-zero; otherwise
+        // every field below is left empty.
+        let s = FreeConvolution::predict_product_spectrum(&self.moments, &other.moments);
+        let cumulants = s.to_cumulants();
         FleetMergeResult {
             operation: MergeOperation::Multiplicative,
             fleet_a: self.name.clone(),
             fleet_b: other.name.clone(),
-            merged_moments: vec![], // Product moments are harder to recover
-            merged_cumulants: cumulants,
-            merged_r_transform: RTransform::from_cumulants(vec![]),
-            free_entropy: 0.0,
+            merged_moments: cumulants.to_moments(),
+            merged_cumulants: cumulants.cumulants.clone(),
+            merged_r_transform: RTransform::from_cumulants(cumulants.cumulants),
+            // Not computed.
+            free_entropy: f64::NAN,
         }
     }
 
     /// Compute the free entropy of this fleet's belief distribution.
+    /// Upper bound: the free entropy of the semicircle law of the same variance.
     pub fn entropy(&self) -> f64 {
         let variance = if self.moments.len() >= 2 {
             self.moments[1] - self.moments[0].powi(2)
         } else {
             1.0
         };
-        FreeEntropy::semicircle(variance.max(0.01))
+        FreeEntropy::semicircle(variance)
     }
 
     /// Check if this fleet's belief is "close to" semicircular.
     pub fn is_near_semicircle(&self, tolerance: f64) -> bool {
         // Semicircle has κ_n = 0 for n ≥ 3
+        if self.free_cumulants.cumulants.len() < 3 {
+            return false;
+        }
         for i in 2..self.free_cumulants.cumulants.len() {
-            if self.free_cumulants.cumulants[i].abs() > tolerance {
+            if !(self.free_cumulants.cumulants[i].abs() <= tolerance) {
                 return false;
             }
         }
@@ -178,6 +178,9 @@ pub struct FleetMergeResult {
     /// Merged R-transform.
     pub merged_r_transform: RTransform,
     /// Free entropy of the merged system.
+    /// Additive: the largest free entropy a law of the merged variance can have
+    /// (that of the semicircle), not the entropy of the merged law.
+    /// Multiplicative: NaN.
     pub free_entropy: f64,
 }
 

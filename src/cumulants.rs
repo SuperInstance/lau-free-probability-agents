@@ -6,6 +6,23 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Longest moment or cumulant sequence that is computed; longer input is cut here.
+pub const MAX_ORDER: usize = 64;
+/// Largest `n` for which non-crossing partitions are listed one by one.
+pub const MAX_GENERATE: usize = 10;
+
+/// Coefficient table of `M(z)^s`, `M(z) = 1 + m_1 z + ...`, filled in degree `d`
+/// from `m_1..m_d`: `p[s][d] = sum_j m_j p[s-1][d-j]`.
+fn fill_powers(p: &mut [Vec<f64>], m: &[f64], d: usize) {
+    for s in 0..p.len() {
+        p[s][d] = if s == 0 {
+            f64::from(u8::from(d == 0))
+        } else {
+            (0..=d).map(|j| m[j] * p[s - 1][d - j]).sum()
+        };
+    }
+}
+
 /// Catalan number computation and related utilities.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Catalan;
@@ -17,12 +34,15 @@ impl Catalan {
     ///
     /// C_0=1, C_1=1, C_2=2, C_3=5, C_4=14, C_5=42, C_6=132, ...
     pub fn number(n: usize) -> u128 {
-        if n == 0 {
-            return 1;
+        // C_(k+1) = C_k 2(2k+1)/(k+2); saturates at u128::MAX.
+        let mut c: u128 = 1;
+        for k in 0..n as u128 {
+            match c.checked_mul(2 * (2 * k + 1)) {
+                Some(x) => c = x / (k + 2),
+                None => return u128::MAX,
+            }
         }
-        // C_n = binom(2n, n) / (n+1)
-        let binom = Self::binomial(2 * n, n);
-        binom / (n as u128 + 1)
+        c
     }
 
     /// Generate Catalan numbers up to C_n.
@@ -39,21 +59,6 @@ impl Catalan {
     pub fn non_crossing_pair_partition_count(n: usize) -> u128 {
         Self::number(n)
     }
-
-    fn binomial(n: usize, k: usize) -> u128 {
-        if k > n {
-            return 0;
-        }
-        if k == 0 || k == n {
-            return 1;
-        }
-        let k = k.min(n - k);
-        let mut result: u128 = 1;
-        for i in 0..k {
-            result = result * (n - i) as u128 / (i + 1) as u128;
-        }
-        result
-    }
 }
 
 /// Non-crossing partitions of {1, 2, ..., n}.
@@ -69,12 +74,19 @@ impl NonCrossingPartitions {
     ///
     /// Uses brute-force enumeration + filtering for correctness.
     /// Only used for small n (≤ 8) in moment-cumulant formulas.
+    ///
+    /// Returns an empty list (no partitions at all) for `n > MAX_GENERATE`.
     pub fn generate(n: usize) -> Vec<Vec<Vec<usize>>> {
+        if n > MAX_GENERATE {
+            return Vec::new();
+        }
         if n == 0 {
             return vec![vec![]];
         }
         let all = Self::all_partitions(n);
-        all.into_iter().filter(|p| Self::is_non_crossing(p)).collect()
+        all.into_iter()
+            .filter(|p| Self::is_non_crossing(p))
+            .collect()
     }
 
     /// Generate all set partitions of {1, ..., n} using recursion.
@@ -89,12 +101,7 @@ impl NonCrossingPartitions {
         result
     }
 
-    fn enumerate_rg(
-        rg: &mut Vec<usize>,
-        pos: usize,
-        n: usize,
-        result: &mut Vec<Vec<Vec<usize>>>,
-    ) {
+    fn enumerate_rg(rg: &mut Vec<usize>, pos: usize, n: usize, result: &mut Vec<Vec<Vec<usize>>>) {
         if pos == n {
             // Convert restricted growth string to partition
             let max_block = *rg.iter().max().unwrap_or(&0);
@@ -106,9 +113,15 @@ impl NonCrossingPartitions {
             return;
         }
 
-        let max_so_far = if pos == 0 { 0 } else { *rg[..pos].iter().max().unwrap() };
+        let max_so_far = if pos == 0 {
+            0
+        } else {
+            *rg[..pos].iter().max().unwrap()
+        };
         for b in 0..=max_so_far + 1 {
-            if b > pos { break; }
+            if b > pos {
+                break;
+            }
             rg[pos] = b;
             Self::enumerate_rg(rg, pos + 1, n, result);
         }
@@ -136,10 +149,18 @@ impl NonCrossingPartitions {
         // with a1 < b1 < a2 < b2 or b1 < a1 < b2 < a2.
         for i in 0..a.len() {
             for j in (i + 1)..a.len() {
-                let (lo_a, hi_a) = if a[i] < a[j] { (a[i], a[j]) } else { (a[j], a[i]) };
+                let (lo_a, hi_a) = if a[i] < a[j] {
+                    (a[i], a[j])
+                } else {
+                    (a[j], a[i])
+                };
                 for k in 0..b.len() {
                     for l in (k + 1)..b.len() {
-                        let (lo_b, hi_b) = if b[k] < b[l] { (b[k], b[l]) } else { (b[l], b[k]) };
+                        let (lo_b, hi_b) = if b[k] < b[l] {
+                            (b[k], b[l])
+                        } else {
+                            (b[l], b[k])
+                        };
                         if (lo_a < lo_b && lo_b < hi_a && hi_a < hi_b)
                             || (lo_b < lo_a && lo_a < hi_b && hi_b < hi_a)
                         {
@@ -159,8 +180,12 @@ impl NonCrossingPartitions {
         if n == 0 {
             return 1;
         }
-        let sign: i128 = if (n - 1) % 2 == 0 { 1 } else { -1 };
-        sign * Catalan::number(n - 1) as i128
+        let c = i128::try_from(Catalan::number(n - 1)).unwrap_or(i128::MAX);
+        if n % 2 == 1 {
+            c
+        } else {
+            -c
+        }
     }
 }
 
@@ -177,65 +202,37 @@ pub struct FreeCumulants {
 impl FreeCumulants {
     /// Create from a vector of moments m_1, m_2, ..., m_n.
     pub fn from_moments(moments: &[f64]) -> Self {
-        let n = moments.len();
-        if n == 0 {
-            return Self { cumulants: vec![] };
-        }
-
+        let n = moments.len().min(MAX_ORDER);
+        let mut m = vec![1.0];
+        m.extend_from_slice(&moments[..n]);
+        let mut p = vec![vec![0.0; n + 1]; n + 1];
         let mut cumulants = vec![0.0; n];
-
-        for k in 1..=n {
-            let nc = NonCrossingPartitions::generate(k);
-
-            let mut correction = 0.0;
-            for partition in &nc {
-                // Skip the one-block partition
-                if partition.len() == 1 {
-                    continue;
-                }
-
-                let mut product = 1.0;
-                for block in partition {
-                    let block_size = block.len();
-                    product *= cumulants[block_size - 1];
-                }
-                correction += product;
-            }
-
-            cumulants[k - 1] = moments[k - 1] - correction;
+        if n > 0 {
+            fill_powers(&mut p, &m, 0);
         }
-
+        for k in 1..=n {
+            // m_k = sum_s kappa_s [z^(k-s)] M(z)^s, and the s = k term is kappa_k.
+            let rest: f64 = (1..k).map(|s| cumulants[s - 1] * p[s][k - s]).sum();
+            cumulants[k - 1] = m[k] - rest;
+            fill_powers(&mut p, &m, k);
+        }
         Self { cumulants }
     }
 
     /// Convert free cumulants back to moments.
     pub fn to_moments(&self) -> Vec<f64> {
-        let n = self.cumulants.len();
-        if n == 0 {
-            return vec![];
+        let n = self.cumulants.len().min(MAX_ORDER);
+        let mut m = vec![0.0; n + 1];
+        let mut p = vec![vec![0.0; n + 1]; n + 1];
+        if n > 0 {
+            m[0] = 1.0;
+            fill_powers(&mut p, &m, 0);
         }
-
-        let mut moments = vec![0.0; n];
-
         for k in 1..=n {
-            let nc = NonCrossingPartitions::generate(k);
-            let mut total = 0.0;
-
-            for partition in &nc {
-                let mut product = 1.0;
-                for block in partition {
-                    let block_size = block.len();
-                    if block_size <= n {
-                        product *= self.cumulants[block_size - 1];
-                    }
-                }
-                total += product;
-            }
-
-            moments[k - 1] = total;
+            m[k] = (1..=k).map(|s| self.cumulants[s - 1] * p[s][k - s]).sum();
+            fill_powers(&mut p, &m, k);
         }
-
-        moments
+        m.into_iter().skip(1).collect()
     }
 
     /// Get κ_n (1-indexed).
@@ -256,6 +253,7 @@ impl FreeCumulants {
 
     /// Free cumulants of the Marchenko-Pastur law with parameter c.
     pub fn marchenko_pastur(c: f64, sigma_sq: f64, order: usize) -> Self {
+        let order = order.min(MAX_ORDER);
         let mut cumulants = Vec::with_capacity(order);
         for n in 1..=order {
             cumulants.push(c.powi((n - 1) as i32) * sigma_sq.powi(n as i32));
