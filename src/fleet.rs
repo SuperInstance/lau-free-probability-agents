@@ -3,13 +3,13 @@
 //! Applies free probability to predict eigenvalue distributions of
 //! merged fleet belief matrices without computing the actual merge.
 
-use nalgebra::DMatrix;
-use serde::{Deserialize, Serialize};
-use crate::r_transform::RTransform;
-use crate::free_convolution::FreeConvolution;
-use crate::free_entropy::FreeEntropy;
 use crate::asymptotic_freeness::AsymptoticFreeness;
 use crate::cumulants::FreeCumulants;
+use crate::free_convolution::FreeConvolution;
+use crate::free_entropy::FreeEntropy;
+use crate::r_transform::RTransform;
+use nalgebra::DMatrix;
+use serde::{Deserialize, Serialize};
 
 /// A fleet subsystem's belief matrix and its spectral information.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,7 +102,6 @@ impl FleetBelief {
 
     /// Predict the eigenvalue distribution of the product of two fleet beliefs.
     pub fn predict_product(&self, other: &FleetBelief) -> FleetMergeResult {
-
         // Free multiplicative convolution needs both means non-zero; otherwise
         // every field below is left empty.
         let s = FreeConvolution::predict_product_spectrum(&self.moments, &other.moments);
@@ -117,8 +116,7 @@ impl FleetBelief {
             // Not computed.
             free_entropy: f64::NAN,
         }
-    
-}
+    }
 
     /// Compute the free entropy of this fleet's belief distribution.
     /// Upper bound: the free entropy of the semicircle law of the same variance.

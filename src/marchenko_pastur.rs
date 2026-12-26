@@ -60,15 +60,12 @@ impl MarchenkoPasturLaw {
             0.0
         } else {
             let numerator = (lam_max - x) * (x - lam_min);
-            (1.0 / (2.0 * std::f64::consts::PI * self.sigma_sq * self.c))
-                * numerator.sqrt()
-                / x
+            (1.0 / (2.0 * std::f64::consts::PI * self.sigma_sq * self.c)) * numerator.sqrt() / x
         }
     }
 
     /// Cumulative distribution function (numerical integration).
     pub fn cdf(&self, x: f64) -> f64 {
-
         if x.is_nan() || self.c.is_nan() || self.c < 0.0 || !(self.sigma_sq > 0.0) {
             return f64::NAN;
         }
@@ -98,15 +95,13 @@ impl MarchenkoPasturLaw {
             integral += self.pdf(xi) * h * t.sin() * dt;
         }
         (atom + integral).min(1.0)
-    
-}
+    }
 
     /// n-th moment of the Marchenko-Pastur distribution.
     ///
     /// m_k = σ^{2k} * Σ_{j=0}^{k-1} (1/k) * binom(k, j) * binom(k, j+1) * c^j
     /// These are related to Narayana numbers.
     pub fn moment(&self, k: usize) -> f64 {
-
         if k == 0 {
             return 1.0;
         }
@@ -121,8 +116,7 @@ impl MarchenkoPasturLaw {
             narayana *= ((k - j - 1) * (k - j)) as f64 / ((j + 1) * (j + 2)) as f64;
         }
         total * self.sigma_sq.powi(k as i32)
-    
-}
+    }
 
     /// Moments up to order n.
     pub fn moments(&self, n: usize) -> Vec<f64> {
@@ -155,7 +149,6 @@ impl MarchenkoPasturLaw {
 
     /// Cauchy transform G(z) evaluated at real z.
     pub fn cauchy_transform(&self, z: f64) -> f64 {
-
         if self.c.is_nan() || self.c < 0.0 || !(self.sigma_sq > 0.0) {
             return f64::NAN;
         }
@@ -176,8 +169,7 @@ impl MarchenkoPasturLaw {
         } else {
             (term - root) / (2.0 * self.sigma_sq * self.c * z)
         }
-    
-}
+    }
 
     /// Point mass at 0 when c > 1: weight = 1 - 1/c.
     pub fn point_mass_at_zero(&self) -> f64 {

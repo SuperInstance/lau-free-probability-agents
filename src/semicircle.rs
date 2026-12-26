@@ -81,7 +81,6 @@ impl SemicircleLaw {
     /// Odd moments = 0. Even moments: m_{2k} = C_k * σ^{2k}
     /// where C_k is the k-th Catalan number.
     pub fn moment(&self, n: usize) -> f64 {
-
         if n == 0 {
             return 1.0;
         }
@@ -97,8 +96,7 @@ impl SemicircleLaw {
             return f64::NAN;
         }
         result
-    
-}
+    }
 
     /// Compute moments up to order n.
     pub fn moments(&self, n: usize) -> Vec<f64> {
@@ -139,7 +137,6 @@ impl SemicircleLaw {
     /// G(z) = (z - sqrt(z² - 4σ²)) / (2σ²)
     /// where sqrt picks the branch with |G(z)| < ∞ as z → ∞.
     pub fn cauchy_transform(&self, z_re: f64, z_im: f64) -> (f64, f64) {
-
         // G(z) = 2 / (z + sqrt(z - R) sqrt(z + R)). The product of principal
         // roots is the branch with G ~ 1/z everywhere off the support.
         let r = self.radius();
@@ -149,8 +146,7 @@ impl SemicircleLaw {
         let d_im = z_im + a_re * b_im + a_im * b_re;
         let norm = d_re * d_re + d_im * d_im;
         (2.0 * d_re / norm, -2.0 * d_im / norm)
-    
-}
+    }
 
     /// Quantile function (inverse CDF) via numerical inversion.
     pub fn quantile(&self, p: f64) -> f64 {
@@ -254,12 +250,12 @@ mod tests {
         let sc = SemicircleLaw::standard();
         assert_relative_eq!(sc.moment(0), 1.0);
         assert_relative_eq!(sc.moment(1), 0.0);
-        assert_relative_eq!(sc.moment(2), 1.0);     // C_1 * 1
+        assert_relative_eq!(sc.moment(2), 1.0); // C_1 * 1
         assert_relative_eq!(sc.moment(3), 0.0);
-        assert_relative_eq!(sc.moment(4), 2.0);     // C_2 * 1
+        assert_relative_eq!(sc.moment(4), 2.0); // C_2 * 1
         assert_relative_eq!(sc.moment(5), 0.0);
-        assert_relative_eq!(sc.moment(6), 5.0);     // C_3 * 1
-        assert_relative_eq!(sc.moment(8), 14.0);    // C_4 * 1
+        assert_relative_eq!(sc.moment(6), 5.0); // C_3 * 1
+        assert_relative_eq!(sc.moment(8), 14.0); // C_4 * 1
     }
 
     #[test]
@@ -267,8 +263,8 @@ mod tests {
         let sc = SemicircleLaw::new(4.0); // σ² = 4, σ = 2
         assert_relative_eq!(sc.moment(0), 1.0);
         assert_relative_eq!(sc.moment(1), 0.0);
-        assert_relative_eq!(sc.moment(2), 4.0);     // σ² = 4
-        assert_relative_eq!(sc.moment(4), 32.0);    // C_2 * σ⁴ = 2 * 16
+        assert_relative_eq!(sc.moment(2), 4.0); // σ² = 4
+        assert_relative_eq!(sc.moment(4), 32.0); // C_2 * σ⁴ = 2 * 16
     }
 
     #[test]

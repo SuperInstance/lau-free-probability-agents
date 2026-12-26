@@ -4,8 +4,8 @@
 //! If X and Y are freely independent, then:
 //!   S_{XY}(z) = S_X(z) * S_Y(z)
 
-use serde::{Deserialize, Serialize};
 use crate::cumulants::{FreeCumulants, MAX_ORDER};
+use serde::{Deserialize, Serialize};
 
 /// Compositional inverse of `f(w) = f_1 w + f_2 w^2 + ...`, as `[g_1, g_2, ...]`,
 /// with as many terms as given. Empty if `f_1 = 0`.
@@ -57,7 +57,6 @@ impl STransform {
 
     /// Create from free cumulants.
     pub fn from_free_cumulants(cumulants: &FreeCumulants) -> Self {
-
         let k = &cumulants.cumulants;
         if k.is_empty() || k[0] == 0.0 || !k[0].is_finite() {
             return Self::empty();
@@ -70,8 +69,7 @@ impl STransform {
             mp_c: 0.0,
             mp_sigma_sq: 0.0,
         }
-    
-}
+    }
 
     /// Create the S-transform for the Marchenko-Pastur distribution.
     /// S(z) = 1 / (σ² * (1 + c*z))
@@ -95,16 +93,17 @@ impl STransform {
 
     /// Evaluate the S-transform at z.
     pub fn evaluate(&self, z: f64) -> f64 {
-
         if self.is_mp {
             1.0 / (self.mp_sigma_sq * (1.0 + self.mp_c * z))
         } else if self.coefficients.is_empty() {
             f64::NAN
         } else {
-            self.coefficients.iter().rev().fold(0.0, |acc, c| acc * z + c)
+            self.coefficients
+                .iter()
+                .rev()
+                .fold(0.0, |acc, c| acc * z + c)
         }
-    
-}
+    }
 
     /// S(0) = 1/mean = 1/κ_1.
     pub fn s_at_zero(&self) -> f64 {
@@ -113,7 +112,6 @@ impl STransform {
 
     /// Free multiplicative convolution: S_{XY}(z) = S_X(z) * S_Y(z).
     pub fn multiply(&self, other: &STransform) -> STransform {
-
         if self.coefficients.is_empty() || other.coefficients.is_empty() {
             return Self::empty();
         }
@@ -139,13 +137,16 @@ impl STransform {
             mp_c: 0.0,
             mp_sigma_sq: 0.0,
         }
-    
-}
+    }
 
     /// Number of coefficients.
     /// Free cumulants of the law with this S-transform (empty if S is empty).
     pub fn to_cumulants(&self) -> FreeCumulants {
-        let n = if self.is_mp { 16 } else { self.coefficients.len() };
+        let n = if self.is_mp {
+            16
+        } else {
+            self.coefficients.len()
+        };
         let zs: Vec<f64> = if self.is_mp {
             (0..n)
                 .map(|i| (-self.mp_c).powi(i as i32) / self.mp_sigma_sq)

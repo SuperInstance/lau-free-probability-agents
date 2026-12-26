@@ -8,9 +8,9 @@
 //! Key result: If A is a Wigner matrix and B is any deterministic matrix with
 //! a limiting eigenvalue distribution, then A and B are asymptotically free.
 
+use crate::semicircle::SemicircleLaw;
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
-use crate::semicircle::SemicircleLaw;
 
 /// Largest matrix side that is built or decomposed.
 pub const MAX_SIZE: usize = 2048;
@@ -63,10 +63,7 @@ impl AsymptoticFreeness {
     ///
     /// For Wigner matrices of size N, the convergence rate is O(1/N).
     /// Returns (N, criterion_value) pairs for increasing N.
-    pub fn convergence_rate(
-        sizes: &[usize],
-        sigma_sq: f64,
-    ) -> Vec<(usize, f64)> {
+    pub fn convergence_rate(sizes: &[usize], sigma_sq: f64) -> Vec<(usize, f64)> {
         let mut results = Vec::new();
 
         for &n in sizes {
@@ -96,9 +93,13 @@ impl AsymptoticFreeness {
         let mut state = seed;
         let mut next_gauss = || -> f64 {
             // Box-Muller with LCG
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let u1 = (state >> 33) as f64 / (1u64 << 31) as f64;
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let u2 = (state >> 33) as f64 / (1u64 << 31) as f64;
             let u1 = u1.max(1e-15);
             (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
@@ -149,7 +150,6 @@ impl AsymptoticFreeness {
     /// if the matrix is already diagonal, or computes them via tridiagonal
     /// reduction.
     pub fn empirical_eigenvalues(matrix: &DMatrix<f64>) -> Vec<f64> {
-
         let n = matrix.nrows();
         if n == 0 || n != matrix.ncols() || n > MAX_SIZE || matrix.iter().any(|x| !x.is_finite()) {
             return vec![];
@@ -167,8 +167,7 @@ impl AsymptoticFreeness {
             }
             None => vec![],
         }
-    
-}
+    }
 
     /// Compute moments from empirical eigenvalues.
     pub fn eigenvalue_moments(eigenvalues: &[f64], max_order: usize) -> Vec<f64> {
@@ -198,10 +197,7 @@ impl AsymptoticFreeness {
     ///
     /// This is the key application: without computing the actual merge of
     /// belief matrices, predict the merged eigenvalue spectrum.
-    pub fn predict_merged_spectrum(
-        moments_a: &[f64],
-        moments_b: &[f64],
-    ) -> Vec<f64> {
+    pub fn predict_merged_spectrum(moments_a: &[f64], moments_b: &[f64]) -> Vec<f64> {
         crate::free_convolution::FreeConvolution::predict_sum_spectrum(moments_a, moments_b)
     }
 
@@ -331,10 +327,7 @@ mod tests {
 
     #[test]
     fn test_predict_merged_spectrum() {
-        let result = AsymptoticFreeness::predict_merged_spectrum(
-            &[0.0, 1.0],
-            &[0.0, 1.0],
-        );
+        let result = AsymptoticFreeness::predict_merged_spectrum(&[0.0, 1.0], &[0.0, 1.0]);
         assert_relative_eq!(result[0], 0.0, epsilon = 1e-10);
         assert_relative_eq!(result[1], 2.0, epsilon = 1e-10);
     }
@@ -359,7 +352,10 @@ mod tests {
         let samples = sc.sample_quantiles(100);
         let dist = AsymptoticFreeness::distance_to_semicircle(&samples, 1.0);
         // Should be relatively small (not zero due to discrete sampling)
-        assert!(dist < 1.0, "Distance {dist} should be small for semicircle samples");
+        assert!(
+            dist < 1.0,
+            "Distance {dist} should be small for semicircle samples"
+        );
     }
 
     #[test]
@@ -377,16 +373,8 @@ mod tests {
 
     #[test]
     fn test_check_freeness_criterion_shape() {
-        let a = DMatrix::from_row_slice(3, 3, &[
-            1.0, 0.0, 0.0,
-            0.0, 2.0, 0.0,
-            0.0, 0.0, 3.0,
-        ]);
-        let b = DMatrix::from_row_slice(3, 3, &[
-            0.0, 1.0, 0.0,
-            1.0, 0.0, 1.0,
-            0.0, 1.0, 0.0,
-        ]);
+        let a = DMatrix::from_row_slice(3, 3, &[1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0]);
+        let b = DMatrix::from_row_slice(3, 3, &[0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0]);
         let val = AsymptoticFreeness::check_freeness_criterion(&a, &b, 1, 1);
         assert!(val.is_finite());
     }

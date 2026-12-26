@@ -38,8 +38,16 @@ fn mp_cdf_reaches_one_and_counts_the_atom() {
 #[test]
 fn cauchy_transforms_take_the_branch_that_decays() {
     let sc = SemicircleLaw::standard();
-    close(sc.cauchy_transform(-10.0, 0.0).0, -(10.0 - 96.0_f64.sqrt()) / 2.0, 1e-12);
-    close(sc.cauchy_transform(10.0, 0.0).0, (10.0 - 96.0_f64.sqrt()) / 2.0, 1e-12);
+    close(
+        sc.cauchy_transform(-10.0, 0.0).0,
+        -(10.0 - 96.0_f64.sqrt()) / 2.0,
+        1e-12,
+    );
+    close(
+        sc.cauchy_transform(10.0, 0.0).0,
+        (10.0 - 96.0_f64.sqrt()) / 2.0,
+        1e-12,
+    );
     let mp = MarchenkoPasturLaw::new(0.5);
     for z in [-500.0, -5.0, 5.0, 500.0] {
         // Compare with quadrature of the density.
@@ -60,17 +68,36 @@ fn cauchy_transforms_take_the_branch_that_decays() {
 #[test]
 fn entropy_and_fisher_information_of_known_laws() {
     let n = 4000;
-    let grid: Vec<f64> = (0..n).map(|i| -2.0 + 4.0 * (i as f64 + 0.5) / n as f64).collect();
-    let f: Vec<f64> = grid.iter().map(|&x| SemicircleLaw::standard().pdf(x)).collect();
+    let grid: Vec<f64> = (0..n)
+        .map(|i| -2.0 + 4.0 * (i as f64 + 0.5) / n as f64)
+        .collect();
+    let f: Vec<f64> = grid
+        .iter()
+        .map(|&x| SemicircleLaw::standard().pdf(x))
+        .collect();
     close(FreeEntropy::fisher_information(&grid, &f), 1.0, 1e-3);
-    close(FreeEntropy::from_density(&grid, &f), FreeEntropy::semicircle(1.0), 2e-3);
+    close(
+        FreeEntropy::from_density(&grid, &f),
+        FreeEntropy::semicircle(1.0),
+        2e-3,
+    );
     // Marchenko-Pastur against the average of ln|x-y| over its quantiles.
     for c in [0.25, 0.5, 1.0] {
         let mp = MarchenkoPasturLaw::new(c);
-        let q: Vec<f64> = (0..600).map(|i| mp.quantile((i as f64 + 0.5) / 600.0)).collect();
-        close(FreeEntropy::marchenko_pastur(c), FreeEntropy::discrete(&q), 0.02);
+        let q: Vec<f64> = (0..600)
+            .map(|i| mp.quantile((i as f64 + 0.5) / 600.0))
+            .collect();
+        close(
+            FreeEntropy::marchenko_pastur(c),
+            FreeEntropy::discrete(&q),
+            0.02,
+        );
     }
-    close(FreeEntropy::marchenko_pastur(1.0), FreeEntropy::marchenko_pastur(1.0 - 1e-7), 1e-5);
+    close(
+        FreeEntropy::marchenko_pastur(1.0),
+        FreeEntropy::marchenko_pastur(1.0 - 1e-7),
+        1e-5,
+    );
 }
 
 #[test]
@@ -78,7 +105,10 @@ fn cumulants_agree_with_enumeration_of_partitions() {
     let mut r = Lcg(7);
     for _ in 0..20 {
         let k: Vec<f64> = (0..7).map(|_| 2.0 * r.next() - 1.0).collect();
-        let m = FreeCumulants { cumulants: k.clone() }.to_moments();
+        let m = FreeCumulants {
+            cumulants: k.clone(),
+        }
+        .to_moments();
         for n in 1..=7 {
             let brute: f64 = NonCrossingPartitions::generate(n)
                 .iter()

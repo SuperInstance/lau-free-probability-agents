@@ -4,10 +4,10 @@
 //! These are the free probability analogs of classical convolution for
 //! independent random variables.
 
-use serde::{Deserialize, Serialize};
+use crate::cumulants::FreeCumulants;
 use crate::r_transform::RTransform;
 use crate::s_transform::STransform;
-use crate::cumulants::FreeCumulants;
+use serde::{Deserialize, Serialize};
 
 /// Free convolution operations for combining freely independent random variables.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,18 +20,13 @@ impl FreeConvolution {
     /// the moments of X + Y.
     ///
     /// This uses: R_{X+Y}(z) = R_X(z) + R_Y(z)
-    pub fn additive_convolution_from_moments(
-        moments_x: &[f64],
-        moments_y: &[f64],
-    ) -> Vec<f64> {
-
+    pub fn additive_convolution_from_moments(moments_x: &[f64], moments_y: &[f64]) -> Vec<f64> {
         // Higher moments of the shorter input are unknown, not zero.
         let n = moments_x.len().min(moments_y.len());
         let rt_x = RTransform::from_moments(&moments_x[..n]);
         let rt_y = RTransform::from_moments(&moments_y[..n]);
         rt_x.add(&rt_y).to_moments()
-    
-}
+    }
 
     /// Free additive convolution from free cumulants.
     pub fn additive_convolution_from_cumulants(
@@ -71,10 +66,7 @@ impl FreeConvolution {
     }
 
     /// Free additive convolution of a semicircle with an arbitrary distribution.
-    pub fn additive_with_semicircle(
-        cumulants: &[f64],
-        sigma_sq: f64,
-    ) -> FreeCumulants {
+    pub fn additive_with_semicircle(cumulants: &[f64], sigma_sq: f64) -> FreeCumulants {
         let rt_dist = RTransform::from_cumulants(cumulants.to_vec());
         let rt_sc = RTransform::from_cumulants(vec![0.0, sigma_sq]);
         let rt_sum = rt_dist.add(&rt_sc);
@@ -92,8 +84,16 @@ impl FreeConvolution {
         let n = cumulants_a.len().max(cumulants_b.len());
         let mut result = vec![0.0; n];
         for (i, r) in result.iter_mut().enumerate() {
-            let a = if i < cumulants_a.len() { cumulants_a[i] } else { 0.0 };
-            let b = if i < cumulants_b.len() { cumulants_b[i] } else { 0.0 };
+            let a = if i < cumulants_a.len() {
+                cumulants_a[i]
+            } else {
+                0.0
+            };
+            let b = if i < cumulants_b.len() {
+                cumulants_b[i]
+            } else {
+                0.0
+            };
             *r = a + b;
         }
         result
@@ -103,7 +103,10 @@ impl FreeConvolution {
     /// freely independent.
     ///
     /// Returns the S-transform of A * B.
-    pub fn merge_multiplicative(s_transform_a: &STransform, s_transform_b: &STransform) -> STransform {
+    pub fn merge_multiplicative(
+        s_transform_a: &STransform,
+        s_transform_b: &STransform,
+    ) -> STransform {
         s_transform_a.multiply(s_transform_b)
     }
 
@@ -151,8 +154,8 @@ mod tests {
     #[test]
     fn test_additive_from_cumulants() {
         let fc = FreeConvolution::additive_convolution_from_cumulants(
-            &[0.0, 1.0],  // semicircle(1)
-            &[0.0, 2.0],  // semicircle(2)
+            &[0.0, 1.0], // semicircle(1)
+            &[0.0, 2.0], // semicircle(2)
         );
         assert_relative_eq!(fc.get(1), 0.0);
         assert_relative_eq!(fc.get(2), 3.0);
@@ -176,7 +179,8 @@ mod tests {
         // MP(1,1) ⊗ MP(1,1): S(z) = 1/(1+z) * 1/(1+z) = 1/(1+z)²
         let moments1 = vec![1.0, 2.0, 5.0]; // MP(1,1) moments: C_k
         let moments2 = vec![1.0, 2.0, 5.0];
-        let s_result = FreeConvolution::multiplicative_convolution_from_moments(&moments1, &moments2);
+        let s_result =
+            FreeConvolution::multiplicative_convolution_from_moments(&moments1, &moments2);
         // S(0) = 1/mean = 1 (since both have mean 1)
         // Actually S(0) = 1/m_1 = 1 for each, product = 1
         assert_relative_eq!(s_result.evaluate(0.0), 1.0, epsilon = 1e-10);
@@ -200,20 +204,14 @@ mod tests {
 
     #[test]
     fn test_predict_sum_spectrum() {
-        let result = FreeConvolution::predict_sum_spectrum(
-            &[0.0, 1.0],
-            &[0.0, 1.0],
-        );
+        let result = FreeConvolution::predict_sum_spectrum(&[0.0, 1.0], &[0.0, 1.0]);
         assert_relative_eq!(result[0], 0.0, epsilon = 1e-10);
         assert_relative_eq!(result[1], 2.0, epsilon = 1e-10);
     }
 
     #[test]
     fn test_predict_product_spectrum() {
-        let s = FreeConvolution::predict_product_spectrum(
-            &[1.0, 2.0],
-            &[1.0, 2.0],
-        );
+        let s = FreeConvolution::predict_product_spectrum(&[1.0, 2.0], &[1.0, 2.0]);
         assert_relative_eq!(s.evaluate(0.0), 1.0, epsilon = 1e-10);
     }
 

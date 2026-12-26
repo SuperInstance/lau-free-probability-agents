@@ -34,7 +34,6 @@ impl Catalan {
     ///
     /// C_0=1, C_1=1, C_2=2, C_3=5, C_4=14, C_5=42, C_6=132, ...
     pub fn number(n: usize) -> u128 {
-
         // C_(k+1) = C_k 2(2k+1)/(k+2); saturates at u128::MAX.
         let mut c: u128 = 1;
         for k in 0..n as u128 {
@@ -44,8 +43,7 @@ impl Catalan {
             }
         }
         c
-    
-}
+    }
 
     /// Generate Catalan numbers up to C_n.
     pub fn sequence(n: usize) -> Vec<u128> {
@@ -86,7 +84,9 @@ impl NonCrossingPartitions {
             return vec![vec![]];
         }
         let all = Self::all_partitions(n);
-        all.into_iter().filter(|p| Self::is_non_crossing(p)).collect()
+        all.into_iter()
+            .filter(|p| Self::is_non_crossing(p))
+            .collect()
     }
 
     /// Generate all set partitions of {1, ..., n} using recursion.
@@ -101,12 +101,7 @@ impl NonCrossingPartitions {
         result
     }
 
-    fn enumerate_rg(
-        rg: &mut Vec<usize>,
-        pos: usize,
-        n: usize,
-        result: &mut Vec<Vec<Vec<usize>>>,
-    ) {
+    fn enumerate_rg(rg: &mut Vec<usize>, pos: usize, n: usize, result: &mut Vec<Vec<Vec<usize>>>) {
         if pos == n {
             // Convert restricted growth string to partition
             let max_block = *rg.iter().max().unwrap_or(&0);
@@ -118,9 +113,15 @@ impl NonCrossingPartitions {
             return;
         }
 
-        let max_so_far = if pos == 0 { 0 } else { *rg[..pos].iter().max().unwrap() };
+        let max_so_far = if pos == 0 {
+            0
+        } else {
+            *rg[..pos].iter().max().unwrap()
+        };
         for b in 0..=max_so_far + 1 {
-            if b > pos { break; }
+            if b > pos {
+                break;
+            }
             rg[pos] = b;
             Self::enumerate_rg(rg, pos + 1, n, result);
         }
@@ -148,10 +149,18 @@ impl NonCrossingPartitions {
         // with a1 < b1 < a2 < b2 or b1 < a1 < b2 < a2.
         for i in 0..a.len() {
             for j in (i + 1)..a.len() {
-                let (lo_a, hi_a) = if a[i] < a[j] { (a[i], a[j]) } else { (a[j], a[i]) };
+                let (lo_a, hi_a) = if a[i] < a[j] {
+                    (a[i], a[j])
+                } else {
+                    (a[j], a[i])
+                };
                 for k in 0..b.len() {
                     for l in (k + 1)..b.len() {
-                        let (lo_b, hi_b) = if b[k] < b[l] { (b[k], b[l]) } else { (b[l], b[k]) };
+                        let (lo_b, hi_b) = if b[k] < b[l] {
+                            (b[k], b[l])
+                        } else {
+                            (b[l], b[k])
+                        };
                         if (lo_a < lo_b && lo_b < hi_a && hi_a < hi_b)
                             || (lo_b < lo_a && lo_a < hi_b && hi_b < hi_a)
                         {
@@ -168,7 +177,6 @@ impl NonCrossingPartitions {
     ///
     /// For the non-crossing partition lattice, μ(0_n, 1_n) = (-1)^(n-1) * C_{n-1}.
     pub fn moebius_function(n: usize) -> i128 {
-
         if n == 0 {
             return 1;
         }
@@ -178,8 +186,7 @@ impl NonCrossingPartitions {
         } else {
             -c
         }
-    
-}
+    }
 }
 
 /// Free cumulants κ_n of a non-commutative random variable.
@@ -195,7 +202,6 @@ pub struct FreeCumulants {
 impl FreeCumulants {
     /// Create from a vector of moments m_1, m_2, ..., m_n.
     pub fn from_moments(moments: &[f64]) -> Self {
-
         let n = moments.len().min(MAX_ORDER);
         let mut m = vec![1.0];
         m.extend_from_slice(&moments[..n]);
@@ -211,12 +217,10 @@ impl FreeCumulants {
             fill_powers(&mut p, &m, k);
         }
         Self { cumulants }
-    
-}
+    }
 
     /// Convert free cumulants back to moments.
     pub fn to_moments(&self) -> Vec<f64> {
-
         let n = self.cumulants.len().min(MAX_ORDER);
         let mut m = vec![0.0; n + 1];
         let mut p = vec![vec![0.0; n + 1]; n + 1];
@@ -229,8 +233,7 @@ impl FreeCumulants {
             fill_powers(&mut p, &m, k);
         }
         m.into_iter().skip(1).collect()
-    
-}
+    }
 
     /// Get κ_n (1-indexed).
     pub fn get(&self, n: usize) -> f64 {
