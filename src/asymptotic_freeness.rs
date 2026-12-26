@@ -10,8 +10,14 @@
 
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
-use crate::r_transform::RTransform;
 use crate::semicircle::SemicircleLaw;
+
+/// Largest matrix side that is built or decomposed.
+pub const MAX_SIZE: usize = 2048;
+
+fn same_square(a: &DMatrix<f64>, b: &DMatrix<f64>) -> bool {
+    a.nrows() > 0 && a.is_square() && b.is_square() && a.nrows() == b.nrows()
+}
 use crate::marchenko_pastur::MarchenkoPasturLaw;
 
 /// Asymptotic freeness analysis for fleet subsystems.
@@ -31,30 +37,24 @@ impl AsymptoticFreeness {
         power_a: usize,
         power_b: usize,
     ) -> f64 {
+        if !same_square(a, b) || power_a > 64 || power_b > 64 {
+            return f64::NAN;
+        }
         let n = a.nrows() as f64;
-        // Compute tr(A^p * B^q) for centered A, B
-        // Center them first
-        let mean_a = a.trace() / n;
-        let mean_b = b.trace() / n;
 
-        let a_centered = a - DMatrix::from_diagonal(&nalgebra::DVector::from_element(
-            a.nrows(),
-            mean_a,
-        ));
-        let b_centered = b - DMatrix::from_diagonal(&nalgebra::DVector::from_element(
-            b.nrows(),
-            mean_b,
-        ));
-
-        let mut result = a_centered.clone();
-        for _ in 1..power_a {
-            result = &result * &a_centered;
-        }
-        let mut right = b_centered.clone();
-        for _ in 1..power_b {
-            right = &right * &b_centered;
-        }
-        result = &result * &right;
+        // phi((a^p - phi(a^p)) (b^q - phi(b^q))): raise to the power, then centre.
+        let centred_power = |m: &DMatrix<f64>, p: usize| {
+            let mut r = DMatrix::identity(m.nrows(), m.nrows());
+            for _ in 0..p {
+                r = &r * m;
+            }
+            let mean = r.trace() / n;
+            for i in 0..m.nrows() {
+                r[(i, i)] -= mean;
+            }
+            r
+        };
+        let result = centred_power(a, power_a) * centred_power(b, power_b);
 
         result.trace() / n
     }
@@ -104,6 +104,7 @@ impl AsymptoticFreeness {
             (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
         };
 
+        let n = n.min(MAX_SIZE);
         let mut matrix = DMatrix::zeros(n, n);
         let scale = (sigma_sq / n as f64).sqrt();
 
@@ -120,6 +121,7 @@ impl AsymptoticFreeness {
 
     /// Create a deterministic diagonal matrix with a specific eigenvalue distribution.
     pub fn deterministic_diagonal(n: usize) -> DMatrix<f64> {
+        let n = n.min(MAX_SIZE);
         let mut matrix = DMatrix::zeros(n, n);
         for i in 0..n {
             // Eigenvalues uniformly spaced on [-1, 1]
@@ -147,38 +149,36 @@ impl AsymptoticFreeness {
     /// if the matrix is already diagonal, or computes them via tridiagonal
     /// reduction.
     pub fn empirical_eigenvalues(matrix: &DMatrix<f64>) -> Vec<f64> {
+
         let n = matrix.nrows();
-        if n == 0 {
+        if n == 0 || n != matrix.ncols() || n > MAX_SIZE || matrix.iter().any(|x| !x.is_finite()) {
             return vec![];
         }
-
-        if n <= 200 {
-            // For small matrices, compute directly
-            // Symmetrize
-            let sym = (matrix + &matrix.transpose()) * 0.5;
-
-            // Try to compute eigenvalues using nalgebra
-            match sym.try_symmetric_eigen(1e-10, 100) {
-                Some(eig) => {
-                    let mut eigenvalues: Vec<f64> = eig.eigenvalues.iter().copied().collect();
-                    eigenvalues.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                    return eigenvalues;
-                }
-                None => {}
-            }
+        let asymmetry = (matrix - matrix.transpose()).amax();
+        if asymmetry > 1e-8 * matrix.amax() {
+            return vec![];
         }
-
-        // Fallback: return diagonal entries (accurate for diagonal matrices)
-        let mut eigs: Vec<f64> = (0..n).map(|i| matrix[(i, i)]).collect();
-        eigs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        eigs
-    }
+        let sym = (matrix + matrix.transpose()) * 0.5;
+        match sym.try_symmetric_eigen(f64::EPSILON, 100 * n + 1000) {
+            Some(eig) => {
+                let mut eigenvalues: Vec<f64> = eig.eigenvalues.iter().copied().collect();
+                eigenvalues.sort_by(f64::total_cmp);
+                eigenvalues
+            }
+            None => vec![],
+        }
+    
+}
 
     /// Compute moments from empirical eigenvalues.
     pub fn eigenvalue_moments(eigenvalues: &[f64], max_order: usize) -> Vec<f64> {
+        let max_order = max_order.min(crate::cumulants::MAX_ORDER);
         let n = eigenvalues.len() as f64;
         if n == 0.0 {
-            return vec![0.0; max_order + 1];
+            // No eigenvalues: no mass, and the moments are unknown.
+            let mut none = vec![f64::NAN; max_order + 1];
+            none[0] = 0.0;
+            return none;
         }
 
         let mut moments = vec![0.0; max_order + 1];
@@ -210,6 +210,9 @@ impl AsymptoticFreeness {
     /// Returns a non-negative number; closer to 0 means more free.
     /// Uses the norm of mixed traces vs product of individual traces.
     pub fn freeness_distance(a: &DMatrix<f64>, b: &DMatrix<f64>) -> f64 {
+        if !same_square(a, b) {
+            return f64::NAN;
+        }
         let n = a.nrows() as f64;
 
         let tr_a = a.trace() / n;

@@ -68,77 +68,67 @@ impl MarchenkoPasturLaw {
 
     /// Cumulative distribution function (numerical integration).
     pub fn cdf(&self, x: f64) -> f64 {
-        if x <= self.lambda_min() {
+
+        if x.is_nan() || self.c.is_nan() || self.c < 0.0 || !(self.sigma_sq > 0.0) {
+            return f64::NAN;
+        }
+        if self.c == 0.0 {
+            return if x >= self.sigma_sq { 1.0 } else { 0.0 };
+        }
+        if x < 0.0 {
             return 0.0;
         }
         if x >= self.lambda_max() {
-            return if self.c <= 1.0 { 1.0 } else { 1.0 / self.c };
+            return 1.0;
         }
-
-        // Numerical integration
-        let n = 5000;
-        let lam_min = self.lambda_min();
-        let dx = (x - lam_min) / n as f64;
+        let atom = self.point_mass_at_zero();
+        let (a, b) = self.support();
+        if x <= a {
+            return atom;
+        }
+        // x = a + h (1 - cos t) removes the square-root endpoint singularities.
+        let h = (b - a) / 2.0;
+        let t_end = (1.0 - (x - a) / h).clamp(-1.0, 1.0).acos();
+        let n = 2000;
+        let dt = t_end / n as f64;
         let mut integral = 0.0;
         for i in 0..n {
-            let xi = lam_min + (i as f64 + 0.5) * dx;
-            integral += self.pdf(xi) * dx;
+            let t = (i as f64 + 0.5) * dt;
+            let xi = a + h * (1.0 - t.cos());
+            integral += self.pdf(xi) * h * t.sin() * dt;
         }
-
-        if self.c > 1.0 {
-            // Point mass at 0 is (1 - 1/c), continuous part is scaled
-            integral / self.c
-        } else {
-            integral
-        }
-    }
+        (atom + integral).min(1.0)
+    
+}
 
     /// n-th moment of the Marchenko-Pastur distribution.
     ///
     /// m_k = σ^{2k} * Σ_{j=0}^{k-1} (1/k) * binom(k, j) * binom(k, j+1) * c^j
     /// These are related to Narayana numbers.
     pub fn moment(&self, k: usize) -> f64 {
+
         if k == 0 {
             return 1.0;
         }
-
+        if k > crate::cumulants::MAX_ORDER {
+            return f64::NAN;
+        }
+        // Narayana numbers: N(k,1) = 1, N(k,j+1) = N(k,j) (k-j)(k-j+1) / (j(j+1)).
+        let mut narayana = 1.0;
         let mut total = 0.0;
         for j in 0..k {
-            // Narayana number N(k, j+1) = (1/k) * binom(k, j) * binom(k, j+1)
-            let narayana = Self::narayana(k, j + 1);
             total += narayana * self.c.powi(j as i32);
+            narayana *= ((k - j - 1) * (k - j)) as f64 / ((j + 1) * (j + 2)) as f64;
         }
         total * self.sigma_sq.powi(k as i32)
-    }
-
-    /// Narayana number N(n, k) = (1/n) * C(n, k) * C(n, k-1)
-    fn narayana(n: usize, k: usize) -> f64 {
-        if n == 0 || k == 0 || k > n {
-            return 0.0;
-        }
-        let binom_nk = Self::binomial(n, k) as f64;
-        let binom_nk1 = Self::binomial(n, k - 1) as f64;
-        binom_nk * binom_nk1 / n as f64
-    }
-
-    fn binomial(n: usize, k: usize) -> u128 {
-        if k > n {
-            return 0;
-        }
-        if k == 0 || k == n {
-            return 1;
-        }
-        let k = k.min(n - k);
-        let mut result: u128 = 1;
-        for i in 0..k {
-            result = result * (n - i) as u128 / (i + 1) as u128;
-        }
-        result
-    }
+    
+}
 
     /// Moments up to order n.
     pub fn moments(&self, n: usize) -> Vec<f64> {
-        (0..=n).map(|i| self.moment(i)).collect()
+        (0..=n.min(crate::cumulants::MAX_ORDER))
+            .map(|i| self.moment(i))
+            .collect()
     }
 
     /// Mean = σ².
@@ -165,38 +155,29 @@ impl MarchenkoPasturLaw {
 
     /// Cauchy transform G(z) evaluated at real z.
     pub fn cauchy_transform(&self, z: f64) -> f64 {
-        if self.c <= 0.0 {
-            return 1.0 / z;
-        }
-        // G(z) = (z + σ²(c-1) - sqrt((z - λ_-)(z - λ_+))) / (2σ²c*z)
-        let lam_min = self.lambda_min();
-        let lam_max = self.lambda_max();
 
+        if self.c.is_nan() || self.c < 0.0 || !(self.sigma_sq > 0.0) {
+            return f64::NAN;
+        }
+        if self.c == 0.0 {
+            return 1.0 / (z - self.sigma_sq);
+        }
+        let (a, b) = self.support();
+        let disc = (z - a) * (z - b);
+        // Inside the support G is not real.
+        if !(disc >= 0.0) {
+            return f64::NAN;
+        }
+        // The branch with G ~ 1/z: the root has the sign of z - (a+b)/2.
+        let root = disc.sqrt().copysign(z - (a + b) / 2.0);
         let term = z + self.sigma_sq * (self.c - 1.0);
-        let disc = (z - lam_min) * (z - lam_max);
-        let sqrt_disc = if disc >= 0.0 {
-            disc.sqrt()
+        if term * root > 0.0 {
+            2.0 / (term + root)
         } else {
-            // Complex, just use magnitude
-            (-disc).sqrt()
-        };
-
-        // Choose the branch so that G(z) → 1/z as z → ∞
-        let g1 = (term - sqrt_disc) / (2.0 * self.sigma_sq * self.c * z);
-        let g2 = (term + sqrt_disc) / (2.0 * self.sigma_sq * self.c * z);
-
-        // Pick the branch that gives |G(z)| → 1/|z| for large z
-        if z.abs() > 100.0 {
-            if (g1 - 1.0 / z).abs() < (g2 - 1.0 / z).abs() {
-                g1
-            } else {
-                g2
-            }
-        } else {
-            // For finite z, the minus sign is usually correct
-            g1
+            (term - root) / (2.0 * self.sigma_sq * self.c * z)
         }
-    }
+    
+}
 
     /// Point mass at 0 when c > 1: weight = 1 - 1/c.
     pub fn point_mass_at_zero(&self) -> f64 {
@@ -209,8 +190,14 @@ impl MarchenkoPasturLaw {
 
     /// Quantile function via numerical inversion.
     pub fn quantile(&self, p: f64) -> f64 {
+        if p.is_nan() || self.c.is_nan() || self.c < 0.0 || !(self.sigma_sq > 0.0) {
+            return f64::NAN;
+        }
         if p <= 0.0 {
-            return self.lambda_min();
+            return if self.c > 1.0 { 0.0 } else { self.lambda_min() };
+        }
+        if p <= self.point_mass_at_zero() {
+            return 0.0;
         }
         if p >= 1.0 {
             return self.lambda_max();

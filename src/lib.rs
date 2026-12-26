@@ -16,6 +16,10 @@
 //! - **Free entropy**: Voiculescu's entropy for non-commutative random variables
 //! - **Asymptotic freeness**: Two independent fleet subsystems become free as fleet size → ∞
 
+// `!(x > 0.0)` is deliberate: it also rejects NaN. Index loops mirror the formulas.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+#![cfg_attr(test, allow(clippy::manual_range_contains, clippy::unused_enumerate_index))]
+
 pub mod cumulants;
 pub mod semicircle;
 pub mod marchenko_pastur;
@@ -36,3 +40,7 @@ pub use free_convolution::FreeConvolution;
 pub use free_entropy::FreeEntropy;
 pub use asymptotic_freeness::AsymptoticFreeness;
 pub use fleet::FleetBelief;
+
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;

@@ -81,28 +81,30 @@ impl SemicircleLaw {
     /// Odd moments = 0. Even moments: m_{2k} = C_k * σ^{2k}
     /// where C_k is the k-th Catalan number.
     pub fn moment(&self, n: usize) -> f64 {
+
         if n == 0 {
             return 1.0;
         }
         if n % 2 == 1 {
             return 0.0;
         }
-        let k = n / 2;
-        // Catalan number C_k = binom(2k, k) / (k+1)
-        let mut cat: f64 = 1.0;
-        if k > 0 {
-            let mut binom: u128 = 1;
-            for i in 0..k {
-                binom = binom * (2 * k - i) as u128 / (i + 1) as u128;
-            }
-            cat = binom as f64 / (k + 1) as f64;
+        let mut result = 1.0;
+        // C_k sigma^(2k), built one factor at a time; stops once it overflows.
+        for i in 0..(n / 2).min(4096) {
+            result *= self.sigma_sq * (2 * (2 * i + 1)) as f64 / (i + 2) as f64;
         }
-        cat * self.sigma_sq.powi(k as i32)
-    }
+        if n / 2 > 4096 {
+            return f64::NAN;
+        }
+        result
+    
+}
 
     /// Compute moments up to order n.
     pub fn moments(&self, n: usize) -> Vec<f64> {
-        (0..=n).map(|i| self.moment(i)).collect()
+        (0..=n.min(crate::cumulants::MAX_ORDER))
+            .map(|i| self.moment(i))
+            .collect()
     }
 
     /// Mean = 0.
@@ -126,33 +128,35 @@ impl SemicircleLaw {
         }
     }
 
-    /// R-transform: R(z) = σ² for all z (it's a constant!).
+    /// R-transform: R(z) = κ₁ + κ₂z + ... = σ²z.
     /// The R-transform of the semicircle is the free analog of the
     /// cumulant generating function.
-    pub fn r_transform(&self, _z: f64) -> f64 {
-        self.sigma_sq
+    pub fn r_transform(&self, z: f64) -> f64 {
+        self.sigma_sq * z
     }
 
     /// Cauchy transform (Stieltjes transform) evaluated at complex z.
     /// G(z) = (z - sqrt(z² - 4σ²)) / (2σ²)
     /// where sqrt picks the branch with |G(z)| < ∞ as z → ∞.
     pub fn cauchy_transform(&self, z_re: f64, z_im: f64) -> (f64, f64) {
-        let s2 = self.sigma_sq;
-        // z² - 4σ²
-        let w_re = z_re * z_re - z_im * z_im - 4.0 * s2;
-        let w_im = 2.0 * z_re * z_im;
-        // sqrt(w)
-        let (sqrt_re, sqrt_im) = complex_sqrt(w_re, w_im);
-        // z - sqrt(z² - 4σ²)
-        let num_re = z_re - sqrt_re;
-        let num_im = z_im - sqrt_im;
-        // Divide by 2σ²
-        let denom = 2.0 * s2;
-        (num_re / denom, num_im / denom)
-    }
+
+        // G(z) = 2 / (z + sqrt(z - R) sqrt(z + R)). The product of principal
+        // roots is the branch with G ~ 1/z everywhere off the support.
+        let r = self.radius();
+        let (a_re, a_im) = complex_sqrt(z_re - r, z_im);
+        let (b_re, b_im) = complex_sqrt(z_re + r, z_im);
+        let d_re = z_re + a_re * b_re - a_im * b_im;
+        let d_im = z_im + a_re * b_im + a_im * b_re;
+        let norm = d_re * d_re + d_im * d_im;
+        (2.0 * d_re / norm, -2.0 * d_im / norm)
+    
+}
 
     /// Quantile function (inverse CDF) via numerical inversion.
     pub fn quantile(&self, p: f64) -> f64 {
+        if p.is_nan() || self.radius().is_nan() {
+            return f64::NAN;
+        }
         if p <= 0.0 {
             return -self.radius();
         }
@@ -176,6 +180,7 @@ impl SemicircleLaw {
 
     /// Sample n points from the semicircle distribution using the quantile function.
     pub fn sample_quantiles(&self, n: usize) -> Vec<f64> {
+        let n = n.min(1 << 16);
         let mut result = Vec::with_capacity(n);
         for i in 0..n {
             let p = (i as f64 + 0.5) / n as f64;
@@ -285,9 +290,9 @@ mod tests {
     #[test]
     fn test_semicircle_r_transform() {
         let sc = SemicircleLaw::new(5.0);
-        assert_relative_eq!(sc.r_transform(0.0), 5.0);
+        assert_relative_eq!(sc.r_transform(0.0), 0.0);
         assert_relative_eq!(sc.r_transform(1.0), 5.0);
-        assert_relative_eq!(sc.r_transform(-1.0), 5.0);
+        assert_relative_eq!(sc.r_transform(-1.0), -5.0);
     }
 
     #[test]

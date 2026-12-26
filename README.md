@@ -4,24 +4,23 @@
 
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-134-green.svg)]()
+
+Formulas of free probability for a few named laws and for truncated moment sequences, in floating point. Sequences stop at order 64, matrices at side 2048, partition listing at n = 10. Nothing here tests whether real data is freely independent: a finite matrix gives a number, not a proof.
 
 ## What This Does
 
 This crate applies **free probability theory** — the mathematics of large random matrices — to multi-agent systems. When a fleet of agents maintains belief matrices (covariance matrices, weight matrices, policy matrices), the eigenvalue distributions of these matrices follow universal laws from free probability. The crate lets you:
 
-- **Predict eigenvalue spectra of merged fleets** without computing the actual matrix merge (via R-transforms and free convolution)
+- **Predict moments of merged fleets** without computing the matrix merge (assumes the two are freely independent)
 - **Classify fleet belief structure** using the semicircle law (random beliefs) and Marchenko-Pastur law (structured beliefs)
 - **Compute free entropy** — the "information content" of a fleet's belief matrix
-- **Verify asymptotic freeness** — whether independent subsystems become free (commute in distribution) as fleet size grows
-
-**134 tests** cover every module from Catalan numbers through fleet belief prediction.
+- **Measure the freeness criterion** — how far a mixed trace is from what free independence predicts
 
 ## Key Idea
 
 In classical probability, independent random variables combine via classical convolution. In **free probability**, the analog is *free convolution*. Large random matrices that are independent (from different subsystems) become "freely independent" as their size grows to infinity. This means:
 
-```
+```text
 R_{X+Y}(z) = R_X(z) + R_Y(z)    (free additive convolution via R-transform)
 S_{XY}(z) = S_X(z) · S_Y(z)      (free multiplicative convolution via S-transform)
 ```
@@ -36,6 +35,8 @@ Add to your `Cargo.toml`:
 [dependencies]
 lau-free-probability-agents = { git = "https://github.com/SuperInstance/lau-free-probability-agents" }
 ```
+
+Released versions are listed on crates.io (see crates.io).
 
 ### Dependencies
 
@@ -61,12 +62,12 @@ println!("Support: [{:.3}, {:.3}]", mp.lambda_min(), mp.lambda_max());
 // [0.086, 2.086]
 
 // Free cumulants from moments
-let moments = vec![1.0, 0.0, 1.0, 0.0, 2.0];  // semicircle moments
+let moments = vec![0.0, 1.0, 0.0, 2.0];  // semicircle moments m1..m4
 let fc = FreeCumulants::from_moments(&moments);
 println!("Free cumulants: {:?}", fc.cumulants);
 // [0.0, 1.0, 0.0, 0.0] — only κ₂ is nonzero for semicircle
 
-// R-transform: R(z) = Σ κₙ zⁿ⁻¹
+// R-transform: R(z) = Σ κₙ zⁿ⁻¹ = κ₂z here
 let rt = RTransform::from_cumulants(vec![0.0, 2.0]);
 assert_eq!(rt.evaluate(0.5), 1.0);  // κ₂ · z = 2.0 × 0.5
 
@@ -78,7 +79,7 @@ assert_eq!(conv.cumulants[1], 2.0);
 let fleet_a = FleetBelief::semicircle("subsystem-a", 100, 1.0);
 let fleet_b = FleetBelief::marchenko_pastur("subsystem-b", 100, 0.5, 1.0);
 let merge = fleet_a.predict_sum(&fleet_b);
-// Predict eigenvalue spectrum of the merged fleet — no matrix computation needed!
+// merge.merged_moments: moments of the sum, if the two are free
 ```
 
 ## API Reference
@@ -94,8 +95,8 @@ The free probability analog of the Gaussian distribution.
 | `.radius()` | R = 2σ |
 | `.pdf(x)` | Density: `f(x) = (2/πR²)√(R² - x²)` |
 | `.cdf(x)` | Cumulative distribution |
-| `.moment(n)` | n-th moment (odd=0, even=Catalan) |
-| `.moments(k)` | First k moments |
+| `.moment(n)` | n-th moment (odd=0, even=Catalan times σⁿ) |
+| `.moments(k)` | Moments 0 to k |
 
 Key property: all free cumulants vanish except κ₂ = σ².
 
@@ -120,14 +121,14 @@ Eigenvalue distribution of sample covariance matrices `(1/n)X^TX` where X is n×
 | `FreeCumulants` | Free cumulants computed via moment-cumulant formula using NC partitions |
 
 The moment-cumulant formula:
-```
+```text
 mₙ = Σ_{π ∈ NC(n)} Π_{B ∈ π} κ_{|B|}
 ```
 where the sum is over non-crossing partitions and `κ` are free cumulants. Möbius inversion on the NC lattice gives κ from m.
 
 ### `r_transform` — R-Transform (Free Additive)
 
-```
+```text
 R(z) = κ₁ + κ₂z + κ₃z² + ...
 ```
 
@@ -136,20 +137,21 @@ R(z) = κ₁ + κ₂z + κ₃z² + ...
 | `RTransform::from_cumulants(κ)` | Create from free cumulants |
 | `RTransform::from_moments(m)` | Create via moment-cumulant formula |
 | `.evaluate(z)` | R(z) |
-| `.add(other)` | Free additive convolution: R_{X+Y} = R_X + R_Y |
+| `.add(other)` | Free additive convolution: R_{X+Y} = R_X + R_Y (missing cumulants count as zero) |
 | `.to_moments()` | Convert back to moment sequence |
 
 ### `s_transform` — S-Transform (Free Multiplicative)
 
-```
+```text
 S_{XY}(z) = S_X(z) · S_Y(z)
 ```
 
 | Method | Description |
 |--------|-------------|
-| `STransform::from_moments(m)` | Create from moments |
+| `STransform::from_moments(m)` | Create from moments m₁, m₂, ...; empty when m₁ = 0 |
 | `STransform::marchenko_pastur(c, σ²)` | Exact MP S-transform: `S(z) = 1/(σ²(1 + cz))` |
-| `.multiply(other)` | Free multiplicative convolution |
+| `.multiply(other)` | Free multiplicative convolution, to the shorter order (one law must be on the positive half-line) |
+| `.to_cumulants()` | Free cumulants back from S |
 | `.evaluate(z)` | S(z) |
 
 ### `free_convolution` — Free Convolution Operations
@@ -169,7 +171,8 @@ The free analog of Shannon differential entropy for non-commutative random varia
 |--------|-------------|
 | `FreeEntropy::discrete(samples)` | χ(a) = ∬log|x-y| dμ(x)dμ(y) + 3/4 + ½log(2π) |
 | `FreeEntropy::semicircle(σ²)` | χ(sc) = ½log(2πeσ²) — maximizes free entropy |
-| `FreeEntropy::marchenko_pastur(c)` | MP free entropy |
+| `FreeEntropy::marchenko_pastur(c)` | Closed form for 0 < c ≤ 1 at mean 1; -∞ when the law has an atom |
+| `FreeEntropy::fisher_information(grid, f)` | Φ = (4π²/3)∫f³ (1 for the unit semicircle) |
 
 The semicircle law maximizes free entropy for a given variance (free CLT).
 
@@ -177,9 +180,9 @@ The semicircle law maximizes free entropy for a given variance (free CLT).
 
 | Method | Description |
 |--------|-------------|
-| `check_freeness_criterion(A, B, p, q)` | Test `tr(Ã^p B̃^q) ≈ 0` for centered matrices |
-| `convergence_rate(sizes, σ²)` | Estimate O(1/N) convergence to freeness |
-| `empirical_eigenvalues(M)` | Compute eigenvalues of a matrix |
+| `check_freeness_criterion(A, B, p, q)` | `tr` of the product of `A^p` and `B^q`, each centred after the power (tr normalised) |
+| `convergence_rate(sizes, σ²)` | The criterion for random Wigner matrices of the given sizes |
+| `empirical_eigenvalues(M)` | Eigenvalues of a symmetric matrix; empty if not symmetric, too large or not converged |
 | `eigenvalue_moments(λ, k)` | Moments of eigenvalue distribution |
 
 Key result: a Wigner matrix and any deterministic matrix with a limiting spectrum are asymptotically free.
@@ -192,8 +195,9 @@ Key result: a Wigner matrix and any deterministic matrix with a limiting spectru
 | `FleetBelief::from_matrix(name, M)` | Create from a belief matrix |
 | `FleetBelief::semicircle(name, n, σ²)` | Model as semicircle |
 | `FleetBelief::marchenko_pastur(name, n, c, σ²)` | Model as MP |
-| `.predict_sum(other)` | Predict eigenvalue spectrum of merged fleet via free convolution |
-| `.free_entropy()` | Free entropy of the fleet belief |
+| `.predict_sum(other)` | Moments of the sum via free additive convolution |
+| `.predict_product(other)` | Moments of the product; empty when a mean is zero |
+| `.entropy()` | Upper bound: entropy of the semicircle with the same variance |
 
 ## How It Works
 
@@ -203,7 +207,7 @@ Each subsystem's belief matrix (covariance, weights, policy) has an eigenvalue d
 
 ### 2. Compute Free Cumulants via Non-Crossing Partitions
 
-Free cumulants are computed by Möbius inversion on the lattice of non-crossing partitions of {1,...,n}. The number of such partitions is the n-th Catalan number Cₙ.
+Free cumulants follow from the recursion that sums the moment-cumulant formula over non-crossing partitions of {1,...,n}. The number of such partitions is the n-th Catalan number Cₙ.
 
 ### 3. Build R- and S-Transforms
 
@@ -214,13 +218,13 @@ The R-transform encodes free cumulants as a power series and linearizes free add
 To predict the eigenvalue distribution when two fleets merge:
 - Compute R-transforms of each fleet's spectrum
 - Add them: `R_{merged} = R_A + R_B`
-- Invert back to get the merged eigenvalue distribution
+- Read off the merged moments (the density is not reconstructed)
 
 No large matrix multiplication required.
 
-### 5. Verify Asymptotic Freeness
+### 5. Measure Asymptotic Freeness
 
-Check that independent subsystems satisfy the freeness condition: `tr(Ã^p B̃^q) → 0` as N → ∞, where Ã, B̃ are centered. Convergence rate is O(1/N).
+For free limits, `tr` of the product of the centred powers tends to 0 as N → ∞. One small value at one size does not show freeness.
 
 ## The Math
 
@@ -238,12 +242,12 @@ Check that independent subsystems satisfy the freeness condition: `tr(Ã^p B̃^q
 ### The R-Transform
 
 The Cauchy transform:
-```
+```text
 G(z) = ∫ (z - t)⁻¹ dμ(t)
 ```
 
 The R-transform is the functional inverse of G, shifted:
-```
+```text
 G(R(z) + 1/z) = z
 ```
 
@@ -252,12 +256,12 @@ Its series expansion: `R(z) = Σ κₙ zⁿ⁻¹`
 ### Free Cumulants and Non-Crossing Partitions
 
 The moment-cumulant formula:
-```
+```text
 mₙ = Σ_{π ∈ NC(n)} Π_{B ∈ π} κ_{|B|}
 ```
 
 Example for n=2:
-```
+```text
 m₂ = κ₂ + κ₁²  →  κ₂ = m₂ - m₁²
 ```
 
@@ -265,8 +269,8 @@ For the semicircle: κ₁ = 0, κ₂ = σ², κₙ = 0 for n ≥ 3.
 
 ### Marchenko-Pastur Law
 
-For X ∈ ℝ^{n×p} with i.i.d. entries (mean 0, variance σ²), eigenvalues of `(1/n)X^TX` converge to:
-```
+For X ∈ ℝ^{n×p} with i.i.d. entries (mean 0, variance σ²), eigenvalues of `(1/n)X^TX` converge to (plus an atom of weight 1 - 1/c at 0 when c > 1):
+```text
 f(x) = (1/(2πσ²c)) · √((λ₊ - x)(x - λ₋)) / x
 ```
 where λ± = σ²(1 ± √c)² and c = p/n.
@@ -274,7 +278,7 @@ where λ± = σ²(1 ± √c)² and c = p/n.
 ### Free Entropy
 
 For a self-adjoint variable with distribution μ:
-```
+```text
 χ(a) = ∬ log|x-y| dμ(x)dμ(y) + 3/4 + ½log(2π)
 ```
 
@@ -282,7 +286,7 @@ The semicircle maximizes free entropy: `χ(sc(σ²)) = ½log(2πeσ²)`.
 
 ## Project Structure
 
-```
+```text
 src/
 ├── lib.rs                # Crate root, re-exports
 ├── semicircle.rs         # Wigner semicircle law
@@ -295,6 +299,10 @@ src/
 ├── asymptotic_freeness.rs # Asymptotic freeness testing
 └── fleet.rs              # Fleet belief matrix application
 ```
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md) and crates.io.
 
 ## License
 

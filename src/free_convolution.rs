@@ -24,11 +24,14 @@ impl FreeConvolution {
         moments_x: &[f64],
         moments_y: &[f64],
     ) -> Vec<f64> {
-        let rt_x = RTransform::from_moments(moments_x);
-        let rt_y = RTransform::from_moments(moments_y);
-        let rt_sum = rt_x.add(&rt_y);
-        rt_sum.to_moments()
-    }
+
+        // Higher moments of the shorter input are unknown, not zero.
+        let n = moments_x.len().min(moments_y.len());
+        let rt_x = RTransform::from_moments(&moments_x[..n]);
+        let rt_y = RTransform::from_moments(&moments_y[..n]);
+        rt_x.add(&rt_y).to_moments()
+    
+}
 
     /// Free additive convolution from free cumulants.
     pub fn additive_convolution_from_cumulants(
