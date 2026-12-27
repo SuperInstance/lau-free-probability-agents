@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+Hardening release: version 0.2.0->0.2.1; README install snippet version synced; README related-crates cross-links; CI: fmt + clippy --all-targets + timeout/concurrency caps; lib unwrap() x2 removed.
+
 ## 0.2.0
 
 Breaking: several results change.

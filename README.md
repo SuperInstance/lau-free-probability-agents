@@ -10,7 +10,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-lau-free-probability-agents = "0.2.0"
+lau-free-probability-agents = "0.2.1"
 ```
 
 Docs: https://docs.rs/lau-free-probability-agents · crates.io: https://crates.io/crates/lau-free-probability-agents
@@ -318,6 +318,11 @@ src/
 ## Version history
 
 See [CHANGELOG.md](CHANGELOG.md) and crates.io.
+
+## Related crates
+
+- [lau-harmonic-analysis](https://crates.io/crates/lau-harmonic-analysis) — Discrete signal processing: DFT/FFT, Fourier series, windows, Haar wavelet, periodograms, numerical Laplace and Z transforms
+- [lau-information-geometry](https://crates.io/crates/lau-information-geometry) — Fisher information, natural gradient and exponential families; geodesics and Fisher-Rao distance for the 1-D normal family only
 
 ## License
 

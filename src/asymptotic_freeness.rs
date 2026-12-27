@@ -86,7 +86,7 @@ impl AsymptoticFreeness {
         use std::time::{SystemTime, UNIX_EPOCH};
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_nanos() as u64;
 
         // Simple LCG for reproducibility in tests

@@ -116,7 +116,7 @@ impl NonCrossingPartitions {
         let max_so_far = if pos == 0 {
             0
         } else {
-            *rg[..pos].iter().max().unwrap()
+            rg[..pos].iter().copied().max().unwrap_or(0)
         };
         for b in 0..=max_so_far + 1 {
             if b > pos {
