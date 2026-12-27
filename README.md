@@ -1,5 +1,20 @@
 # lau-free-probability-agents
 
+## Install
+
+```sh
+cargo add lau-free-probability-agents
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+lau-free-probability-agents = "0.2.0"
+```
+
+Docs: https://docs.rs/lau-free-probability-agents · crates.io: https://crates.io/crates/lau-free-probability-agents
+
 **Voiculescu's free probability theory applied to agent systems — free convolution, semicircle law, Marchenko-Pastur law, R-transform, S-transform, free cumulants, free entropy, and asymptotic freeness for fleet belief matrices.**
 
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](https://www.rust-lang.org/)
